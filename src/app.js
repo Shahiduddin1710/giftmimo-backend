@@ -39,10 +39,29 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 if (!env.isTest) {
   app.use(
     morgan(env.isProduction ? 'combined' : 'dev', {
-      skip: (req) => req.path === '/api/v1/health',
+      skip: (req) => req.path === '/health' || req.path === '/api/v1/health',
     })
   );
 }
+
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    name: 'GiftMimo API',
+    version: 'v1',
+    status: 'running',
+    message: 'Welcome to the GiftMimo backend API.',
+  });
+});
+
+// Root health endpoint for Render health monitoring without DB polling
+app.get('/health', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    status: 'ok',
+    service: 'giftmimo-api',
+  });
+});
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

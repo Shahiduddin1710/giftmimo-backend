@@ -6,6 +6,7 @@ import { disconnectPrisma, prisma } from '../src/config/prisma.js';
 import { hashVerificationOtp } from '../src/utils/crypto.js';
 
 let server;
+let rootUrl;
 let baseUrl;
 
 async function createSamplePngBuffer(color = { r: 121, g: 85, b: 217 }) {
@@ -58,7 +59,8 @@ test.before(async () => {
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
       const addr = server.address();
-      baseUrl = `http://127.0.0.1:${addr.port}/api/v1`;
+      rootUrl = `http://127.0.0.1:${addr.port}`;
+      baseUrl = `${rootUrl}/api/v1`;
       resolve();
     });
   });
@@ -86,6 +88,26 @@ test('GiftMimo Backend End-to-End Integration Suite', async (t) => {
   let moneyId1;
   let moneyId2;
   let secondProfileId;
+
+  await t.test('GET / returns public API status and welcome message', async () => {
+    const res = await fetch(`${rootUrl}/`);
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.success, true);
+    assert.equal(data.name, 'GiftMimo API');
+    assert.equal(data.version, 'v1');
+    assert.equal(data.status, 'running');
+    assert.equal(typeof data.message, 'string');
+  });
+
+  await t.test('GET /health returns ok for Render health monitoring without DB ping', async () => {
+    const res = await fetch(`${rootUrl}/health`);
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.success, true);
+    assert.equal(data.status, 'ok');
+    assert.equal(data.service, 'giftmimo-api');
+  });
 
   await t.test('GET /health returns ok without DB ping', async () => {
     const { status, data } = await apiJson('/health');
