@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum FamilyProfileType {
+  MYSELF
+  CHILD
+  FAMILY
+  OTHER
+}
+
+model User {
+  id                  String   @id @default(uuid())
+  email               String   @unique
+  passwordHash        String?
+  googleId            String?  @unique
+  fullName            String
+  avatarPublicId      String?
+  avatarVersion       Int?
+  emailVerified       Boolean  @default(false)
+  onboardingCompleted Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  sessions                AuthSession[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  familyProfiles          FamilyProfile[]
+  occasions               Occasion[]
+  senders                 GiftSender[]
+  gifts                   Gift[]
+  moneyGifts              MoneyGift[]
+}
+
+model AuthSession {
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  familyId     String
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id            String    @id @default(uuid())
+  userId        String
+  tokenHash     String
+  attempts      Int       @default(0)
+  expiresAt     DateTime
+  usedAt        DateTime?
+  invalidatedAt DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model FamilyProfile {
+  id        String            @id @default(uuid())
+  userId    String
+  name      String
+  type      FamilyProfileType @default(CHILD)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gifts      Gift[]
+  moneyGifts MoneyGift[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Occasion {
+  id            String    @id @default(uuid())
+  userId        String
+  name          String
+  date          DateTime?
+  icon          String?
+  coverPublicId String?
+  coverVersion  Int?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gifts      Gift[]
+  moneyGifts MoneyGift[]
+
+  @@unique([userId, name])
+  @@index([userId, date(sort: Desc)])
+}
+
+model GiftSender {
+  id           String   @id @default(uuid())
+  userId       String
+  name         String
+  relationship String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gifts Gift[]
+
+  @@unique([userId, name])
+  @@index([userId, name])
+}
+
+model Gift {
+  id              String   @id @default(uuid())
+  userId          String
+  title           String?
+  notes           String?
+  category        String?
+  receivedDate    DateTime @default(now())
+  imagePublicId   String
+  imageVersion    Int?
+  imageFormat     String?
+  imageWidth      Int?
+  imageHeight     Int?
+  imageBytes      Int?
+  senderId        String?
+  occasionId      String?
+  familyProfileId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sender        GiftSender?    @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  occasion      Occasion?      @relation(fields: [occasionId], references: [id], onDelete: SetNull)
+  familyProfile FamilyProfile? @relation(fields: [familyProfileId], references: [id], onDelete: SetNull)
+
+  @@index([userId, receivedDate(sort: Desc)])
+  @@index([userId, familyProfileId, receivedDate(sort: Desc)])
+  @@index([userId, occasionId, receivedDate(sort: Desc)])
+  @@index([userId, senderId, receivedDate(sort: Desc)])
+  @@index([userId, category])
+}
+
+model MoneyGift {
+  id              String   @id @default(uuid())
+  userId          String
+  amountPaise     Int
+  senderName      String
+  relationship    String?
+  notes           String?
+  receivedDate    DateTime @default(now())
+  occasionId      String?
+  familyProfileId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occasion      Occasion?      @relation(fields: [occasionId], references: [id], onDelete: SetNull)
+  familyProfile FamilyProfile? @relation(fields: [familyProfileId], references: [id], onDelete: SetNull)
+
+  @@index([userId, receivedDate(sort: Desc)])
+  @@index([userId, familyProfileId, receivedDate(sort: Desc)])
+  @@index([userId, occasionId, receivedDate(sort: Desc)])
+  @@index([userId, senderName])
+}

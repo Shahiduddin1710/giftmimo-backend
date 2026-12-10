@@ -1,0 +1,315 @@
+const DEFAULT_LOGO_URL =
+  'https://res.cloudinary.com/pgudrwpe/image/upload/v1796838329/giftmimo/brand/giftmimo-logo.png';
+
+function escapeHtml(input) {
+  return String(input ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderEmailLayout({
+  preheader,
+  heading,
+  greeting,
+  bodyParagraphs,
+  otpCode,
+  ctaLabel,
+  ctaUrl,
+  codeBlockLabel,
+  codeValue,
+  calloutText,
+  footerNote,
+  logoUrl = DEFAULT_LOGO_URL,
+}) {
+  const safePreheader = escapeHtml(preheader);
+  const safeHeading = escapeHtml(heading);
+  const safeGreeting = escapeHtml(greeting);
+
+  const paragraphsHtml = bodyParagraphs
+    .map(
+      (p) =>
+        `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 23px; color: #242038;">${escapeHtml(p)}</p>`
+    )
+    .join('');
+
+  const otpHtml = otpCode
+    ? `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0;">
+        <tr>
+          <td align="center" style="background-color: #F5EEFA; border: 1px solid #DDD2FA; border-radius: 14px; padding: 20px 16px;">
+            <span style="display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 32px; font-weight: 700; line-height: 40px; letter-spacing: 8px; color: #242038;">
+              ${escapeHtml(otpCode)}
+            </span>
+          </td>
+        </tr>
+      </table>`
+    : '';
+
+  const ctaHtml =
+    ctaLabel && ctaUrl
+      ? `
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0;">
+          <tr>
+            <td align="center" bgcolor="#7955D9" style="border-radius: 12px;">
+              <a href="${escapeHtml(ctaUrl)}" target="_blank" style="display: inline-block; padding: 14px 26px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 15px; font-weight: 600; color: #FFFFFF; text-decoration: none; border-radius: 12px;">
+                ${escapeHtml(ctaLabel)}
+              </a>
+            </td>
+          </tr>
+        </table>`
+      : '';
+
+  const codeHtml = codeValue
+    ? `
+      <div style="margin: 18px 0; padding: 14px 16px; background-color: #F5EEFA; border: 1px solid #E8E5ED; border-radius: 12px;">
+        ${
+          codeBlockLabel
+            ? `<p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 600; color: #6F6C7A; text-transform: uppercase; letter-spacing: 0.4px;">${escapeHtml(codeBlockLabel)}</p>`
+            : ''
+        }
+        <p style="margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 14px; line-height: 20px; color: #242038; word-break: break-all;">
+          ${escapeHtml(codeValue)}
+        </p>
+      </div>`
+    : '';
+
+  const calloutHtml = calloutText
+    ? `
+      <div style="margin: 18px 0 0 0; padding: 14px 16px; background-color: #FFF8F1; border: 1px solid #E8E5ED; border-radius: 12px;">
+        <p style="margin: 0; font-size: 13px; line-height: 20px; color: #242038;">
+          ${escapeHtml(calloutText)}
+        </p>
+      </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeHeading}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #FAF9FC; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #242038;">
+  <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; color: transparent;">
+    ${safePreheader}
+  </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FAF9FC; padding: 28px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 520px; background-color: #FFFFFF; border: 1px solid #E8E5ED; border-radius: 16px; overflow: hidden;">
+          <tr>
+            <td style="padding: 22px 24px 16px 24px; border-bottom: 1px solid #E8E5ED;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="vertical-align: middle;">
+                    <img src="${escapeHtml(logoUrl)}" width="40" height="40" alt="GiftMimo" style="display: block; width: 40px; height: 40px; border-radius: 10px;" />
+                  </td>
+                  <td style="padding-left: 12px; vertical-align: middle;">
+                    <span style="font-size: 18px; font-weight: 700; color: #242038; letter-spacing: -0.2px;">GiftMimo</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 28px 24px;">
+              <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 28px; font-weight: 700; color: #242038; letter-spacing: -0.3px;">
+                ${safeHeading}
+              </h1>
+              <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 23px; color: #242038;">
+                ${safeGreeting}
+              </p>
+              ${paragraphsHtml}
+              ${otpHtml}
+              ${ctaHtml}
+              ${codeHtml}
+              ${calloutHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 18px 24px; background-color: #FAF9FC; border-top: 1px solid #E8E5ED;">
+              <p style="margin: 0 0 4px 0; font-size: 13px; font-weight: 600; line-height: 18px; color: #242038;">
+                Team GiftMimo
+              </p>
+              <p style="margin: 0; font-size: 12px; line-height: 18px; color: #6F6C7A;">
+                ${escapeHtml(footerNote || 'Every gift, a memory.')}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export function buildVerificationEmail({ fullName, otp }) {
+  const name = fullName?.trim() || 'there';
+  return {
+    subject: 'Your GiftMimo verification code',
+    html: renderEmailLayout({
+      preheader: `Your GiftMimo verification code is ${otp}. Valid for 10 minutes.`,
+      heading: 'Verify your email address',
+      greeting: `Hi ${name},`,
+      bodyParagraphs: [
+        'Use the verification code below to complete your GiftMimo registration.',
+        'This code is valid for 10 minutes.',
+      ],
+      otpCode: otp,
+      calloutText:
+        'For your security, do not share this code with anyone. If you did not request this verification, you can safely ignore this email.',
+    }),
+    text: [
+      'Verify your email address',
+      '',
+      `Hi ${name},`,
+      '',
+      'Use the verification code below to complete your GiftMimo registration.',
+      '',
+      otp,
+      '',
+      'This code is valid for 10 minutes.',
+      '',
+      'For your security, do not share this code with anyone.',
+      '',
+      'If you did not request this verification, you can safely ignore this email.',
+      '',
+      'Team GiftMimo',
+      'Every gift, a memory.',
+    ].join('\n'),
+  };
+}
+
+export function buildWelcomeEmail({ fullName }) {
+  const name = fullName?.trim() || 'there';
+  return {
+    subject: 'Welcome to GiftMimo: Every gift, a memory.',
+    html: renderEmailLayout({
+      preheader: 'Your private family gift journal is ready.',
+      heading: 'Welcome to GiftMimo',
+      greeting: `Hi ${name},`,
+      bodyParagraphs: [
+        'Your private family gift journal is ready.',
+        'Whenever you receive a gift at a birthday, naming ceremony, festival, or family gathering, simply snap a photo, optionally note who gifted it, and save the memory in seconds.',
+      ],
+      calloutText:
+        'Your gift photos and notes are private to your account and never shared on public feeds.',
+    }),
+    text: [
+      `Hi ${name},`,
+      '',
+      'Welcome to GiftMimo: Every gift, a memory.',
+      '',
+      'Your private family gift journal is ready. Snap a photo of any gift, optionally note who gifted it, and keep the memory close.',
+      '',
+      'Your gift photos and notes remain private to your account.',
+      '',
+      'Team GiftMimo',
+      'Every gift, a memory.',
+    ].join('\n'),
+  };
+}
+
+export function buildPasswordResetEmail({ fullName, resetUrl, token }) {
+  const name = fullName?.trim() || 'there';
+  return {
+    subject: 'Reset your GiftMimo password',
+    html: renderEmailLayout({
+      preheader: 'Use this link or reset code to set a new GiftMimo password.',
+      heading: 'Reset your password',
+      greeting: `Hi ${name},`,
+      bodyParagraphs: [
+        'We received a request to reset the password for your GiftMimo account.',
+        'Open the GiftMimo app using the button below, or enter the reset code on the Reset Password screen.',
+      ],
+      ctaLabel: 'Open password reset',
+      ctaUrl: resetUrl,
+      codeBlockLabel: 'Password reset code',
+      codeValue: token,
+      calloutText:
+        'This reset code expires in 1 hour. If you did not ask to reset your password, no action is needed and your account remains safe.',
+    }),
+    text: [
+      `Hi ${name},`,
+      '',
+      'We received a request to reset the password for your GiftMimo account.',
+      '',
+      `Reset link: ${resetUrl}`,
+      `Or enter this reset code in the GiftMimo app: ${token}`,
+      '',
+      'This code expires in 1 hour. If you did not request a password reset, you can safely ignore this email.',
+      '',
+      'Team GiftMimo',
+      'Every gift, a memory.',
+    ].join('\n'),
+  };
+}
+
+export function buildPasswordChangedEmail({ fullName, changedAt = new Date() }) {
+  const name = fullName?.trim() || 'there';
+  const timeString = changedAt.toUTCString();
+  return {
+    subject: 'Your GiftMimo password was changed',
+    html: renderEmailLayout({
+      preheader: 'Security confirmation: your GiftMimo password was updated.',
+      heading: 'Password updated',
+      greeting: `Hi ${name},`,
+      bodyParagraphs: [
+        'This is a confirmation that the password for your GiftMimo account was changed.',
+        `Time of change: ${timeString}.`,
+        'For your security, any previous sessions on other devices have been signed out.',
+      ],
+      calloutText:
+        'If you did not make this change, reset your password immediately from the GiftMimo login screen.',
+    }),
+    text: [
+      `Hi ${name},`,
+      '',
+      'This is a confirmation that your GiftMimo account password was changed.',
+      `Time of change: ${timeString}`,
+      'For your security, previous sessions on other devices have been signed out.',
+      '',
+      'If you did not make this change, reset your password immediately from the GiftMimo login screen.',
+      '',
+      'Team GiftMimo',
+      'Every gift, a memory.',
+    ].join('\n'),
+  };
+}
+
+export function buildSecurityNotificationEmail({
+  fullName,
+  headline,
+  summary,
+  actionHint,
+  occurredAt = new Date(),
+}) {
+  const name = fullName?.trim() || 'there';
+  const timeString = occurredAt.toUTCString();
+  return {
+    subject: `GiftMimo security notice: ${headline}`,
+    html: renderEmailLayout({
+      preheader: summary,
+      heading: headline,
+      greeting: `Hi ${name},`,
+      bodyParagraphs: [summary, `Recorded at: ${timeString}.`],
+      calloutText: actionHint,
+    }),
+    text: [
+      `Hi ${name},`,
+      '',
+      `Security notice: ${headline}`,
+      summary,
+      `Recorded at: ${timeString}`,
+      '',
+      actionHint,
+      '',
+      'Team GiftMimo',
+      'Every gift, a memory.',
+    ].join('\n'),
+  };
+}
