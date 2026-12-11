@@ -2,8 +2,8 @@ import { sendSuccess } from '../../utils/response.js';
 import * as occasionsService from './occasions.service.js';
 
 export async function list(req, res) {
-  const occasions = await occasionsService.listOccasions(req.user.id);
-  return sendSuccess(res, { occasions });
+  const result = await occasionsService.listOccasions(req.user.id, req.validated.query);
+  return sendSuccess(res, result);
 }
 
 export async function getById(req, res) {

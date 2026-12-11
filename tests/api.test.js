@@ -361,6 +361,11 @@ test('GiftMimo Backend End-to-End Integration Suite', async (t) => {
     const occRes = await apiJson(`/occasions/${occasionId}`, { token: userATokens.accessToken });
     assert.equal(occRes.status, 200);
     assert.equal(occRes.data.data.gifts.length, 1);
+    assert.equal(occRes.data.data.occasion.giftsCount, 1);
+    assert.equal(occRes.data.data.occasion.totalMoneyPaise, 0);
+    assert.equal(occRes.data.data.occasion.familyProfiles.length, 1);
+    assert.equal(occRes.data.data.occasion.familyProfiles[0].id, profileId);
+    assert.equal(occRes.data.data.moneyGifts.length, 0);
 
     const senderRes = await apiJson(`/senders/${senderId}`, { token: userATokens.accessToken });
     assert.equal(senderRes.status, 200);
@@ -531,6 +536,30 @@ test('GiftMimo Backend End-to-End Integration Suite', async (t) => {
 
     const summaryAfterEdit = await apiJson('/money/summary', { token: userATokens.accessToken });
     assert.equal(summaryAfterEdit.data.data.summary.totalPaise, 260000);
+
+    // Occasions list & detail include total money, associated family members, gift photos, and money records
+    const occasionsList = await apiJson(`/occasions?familyProfileId=${secondProfileId}`, {
+      token: userATokens.accessToken,
+    });
+    assert.equal(occasionsList.status, 200);
+    assert.equal(occasionsList.data.data.occasions.length, 1);
+    const birthdayOcc = occasionsList.data.data.occasions[0];
+    assert.equal(birthdayOcc.id, occasionId);
+    assert.equal(birthdayOcc.giftsCount, 1);
+    assert.equal(birthdayOcc.moneyCount, 1);
+    assert.equal(birthdayOcc.totalMoneyPaise, 50000);
+    assert.equal(birthdayOcc.familyProfiles.length, 2);
+    assert.equal(birthdayOcc.giftThumbnails.length, 1);
+    assert.equal(birthdayOcc.recentMoneyGifts.length, 1);
+
+    const occasionDetailWithMoney = await apiJson(`/occasions/${occasionId}`, {
+      token: userATokens.accessToken,
+    });
+    assert.equal(occasionDetailWithMoney.status, 200);
+    assert.equal(occasionDetailWithMoney.data.data.occasion.totalMoneyPaise, 50000);
+    assert.equal(occasionDetailWithMoney.data.data.gifts.length, 1);
+    assert.equal(occasionDetailWithMoney.data.data.moneyGifts.length, 1);
+    assert.equal(occasionDetailWithMoney.data.data.moneyGifts[0].id, moneyId2);
 
     // Delete record updates totals automatically
     const del2 = await apiJson(`/money/${moneyId2}`, {

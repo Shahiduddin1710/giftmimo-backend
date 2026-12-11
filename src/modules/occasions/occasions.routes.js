@@ -4,6 +4,7 @@ import { validate } from '../../middleware/validate.js';
 import * as occasionsController from './occasions.controller.js';
 import {
   createOccasionSchema,
+  listOccasionsSchema,
   occasionIdParamSchema,
   updateOccasionSchema,
 } from './occasions.schema.js';
@@ -12,7 +13,7 @@ const router = Router();
 
 router.use(requireAuth);
 
-router.get('/', occasionsController.list);
+router.get('/', validate(listOccasionsSchema), occasionsController.list);
 router.get('/:id', validate(occasionIdParamSchema), occasionsController.getById);
 router.post('/', validate(createOccasionSchema), occasionsController.create);
 router.patch('/:id', validate(updateOccasionSchema), occasionsController.update);
