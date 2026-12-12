@@ -20,6 +20,8 @@ function renderEmailLayout({
   ctaUrl,
   codeBlockLabel,
   codeValue,
+  metadataRows,
+  messagePanel,
   calloutText,
   footerNote,
   logoUrl = DEFAULT_LOGO_URL,
@@ -31,7 +33,7 @@ function renderEmailLayout({
   const paragraphsHtml = bodyParagraphs
     .map(
       (p) =>
-        `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 23px; color: #242038;">${escapeHtml(p)}</p>`
+        `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 23px; color: #242038;">${escapeHtml(p).replace(/\n/g, '<br />')}</p>`
     )
     .join('');
 
@@ -72,6 +74,36 @@ function renderEmailLayout({
         }
         <p style="margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 14px; line-height: 20px; color: #242038; word-break: break-all;">
           ${escapeHtml(codeValue)}
+        </p>
+      </div>`
+    : '';
+
+  const metadataHtml =
+    Array.isArray(metadataRows) && metadataRows.length > 0
+      ? `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 18px 0; background-color: #F5EEFA; border: 1px solid #E8E5ED; border-radius: 12px;">
+        ${metadataRows
+          .map(
+            ([label, value], index) => `
+        <tr>
+          <td style="padding: ${index === 0 ? '14px' : '10px'} 16px ${index === metadataRows.length - 1 ? '14px' : '10px'} 16px; ${index < metadataRows.length - 1 ? 'border-bottom: 1px solid #E8E5ED;' : ''} font-size: 13px; line-height: 20px; color: #6F6C7A; width: 110px; vertical-align: top; font-weight: 600;">
+            ${escapeHtml(label)}
+          </td>
+          <td style="padding: ${index === 0 ? '14px' : '10px'} 16px ${index === metadataRows.length - 1 ? '14px' : '10px'} 8px; ${index < metadataRows.length - 1 ? 'border-bottom: 1px solid #E8E5ED;' : ''} font-size: 14px; line-height: 20px; color: #242038; vertical-align: top; word-break: break-word;">
+            ${escapeHtml(value)}
+          </td>
+        </tr>`
+          )
+          .join('')}
+      </table>`
+      : '';
+
+  const messagePanelHtml = messagePanel
+    ? `
+      <div style="margin: 18px 0; padding: 16px; background-color: #FAF9FC; border: 1px solid #E8E5ED; border-radius: 12px;">
+        <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6F6C7A; text-transform: uppercase; letter-spacing: 0.4px;">Message</p>
+        <p style="margin: 0; font-size: 15px; line-height: 23px; color: #242038; word-break: break-word;">
+          ${escapeHtml(messagePanel).replace(/\n/g, '<br />')}
         </p>
       </div>`
     : '';
@@ -123,6 +155,8 @@ function renderEmailLayout({
                 ${safeGreeting}
               </p>
               ${paragraphsHtml}
+              ${metadataHtml}
+              ${messagePanelHtml}
               ${otpHtml}
               ${ctaHtml}
               ${codeHtml}
@@ -310,6 +344,40 @@ export function buildSecurityNotificationEmail({
       '',
       'Team GiftMimo',
       'Every gift, a memory.',
+    ].join('\n'),
+  };
+}
+
+export function buildContactEmail({ name, email, subject, message }) {
+  return {
+    subject: `GiftMimo website | ${subject}`,
+    html: renderEmailLayout({
+      preheader: `New ${subject} inquiry from ${name}`,
+      heading: 'New website contact inquiry',
+      greeting: 'Hello GiftMimo Support,',
+      bodyParagraphs: [
+        'A visitor submitted a message through the official GiftMimo website contact form.',
+      ],
+      metadataRows: [
+        ['Name', name],
+        ['Email', email],
+        ['Subject', subject],
+      ],
+      messagePanel: message,
+      calloutText: `Use Reply in your email client to respond directly to ${name} (${email}).`,
+      footerNote: 'Sent via the GiftMimo website contact form.',
+    }),
+    text: [
+      'New GiftMimo website contact inquiry',
+      '',
+      `Name: ${name}`,
+      `Email: ${email}`,
+      `Subject: ${subject}`,
+      '',
+      'Message:',
+      message,
+      '',
+      `Reply to this email to respond directly to ${name} (${email}).`,
     ].join('\n'),
   };
 }

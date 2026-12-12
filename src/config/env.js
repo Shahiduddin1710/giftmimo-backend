@@ -22,11 +22,12 @@ const envSchema = z.object({
   GOOGLE_WEB_CLIENT_SECRET: z.string().optional().default(''),
   GOOGLE_ANDROID_CLIENT_ID: z.string().optional().default(''),
 
+  CONTACT_SUPPORT_EMAIL: z.string().trim().pipe(z.union([z.literal(''), z.string().email()])).default(''),
   BREVO_API_KEY: z.string().optional().default(''),
   BREVO_SENDER_EMAIL: z.string().optional().default(''),
   BREVO_SENDER_NAME: z.string().trim().min(1).max(80).optional().default('GiftMimo'),
 
-  CORS_ORIGINS: z.string().optional().default('http://localhost:8081,http://localhost:19006'),
+  CORS_ORIGINS: z.string().optional().default('http://localhost:5173,http://localhost:8081,http://localhost:19006'),
   APP_BASE_URL: z.string().optional().default('http://localhost:5000'),
 });
 

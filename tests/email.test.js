@@ -18,11 +18,11 @@ const activeConfig = {
 
 test('Email templates include GiftMimo logo, 6-digit OTP, text alternatives, and HTML escaping', () => {
   const verify = buildVerificationEmail({
-    fullName: 'Priya <Sharma>',
+    fullName: 'Shahid <Shaikh>',
     otp: '482913',
   });
   assert.equal(verify.subject, 'Your GiftMimo verification code');
-  assert.ok(verify.html.includes('Priya &lt;Sharma&gt;'));
+  assert.ok(verify.html.includes('Shahid &lt;Shaikh&gt;'));
   assert.ok(verify.html.includes('giftmimo-logo.png'));
   assert.ok(!verify.html.includes('>G</span>'));
   assert.ok(verify.html.includes('482913'));
@@ -82,11 +82,12 @@ test('sendBrevoTransactionalEmail sends expected Brevo payload and returns messa
 
   const result = await sendBrevoTransactionalEmail(
     {
-      to: 'priya@example.com',
-      toName: 'Priya Sharma',
+      to: 'shahid.shaikh@example.com',
+      toName: 'Shahid Shaikh',
       subject: 'Your GiftMimo verification code',
       html: '<p>482913</p>',
       text: '482913',
+      replyTo: { email: 'reply@example.com', name: 'Reply User' },
     },
     {
       config: activeConfig,
@@ -106,7 +107,8 @@ test('sendBrevoTransactionalEmail sends expected Brevo payload and returns messa
   assert.equal(capturedInit.headers['api-key'], 'test-brevo-key-value');
   const body = JSON.parse(capturedInit.body);
   assert.deepEqual(body.sender, { name: 'GiftMimo', email: 'no-reply@giftmimo.app' });
-  assert.deepEqual(body.to, [{ email: 'priya@example.com', name: 'Priya Sharma' }]);
+  assert.deepEqual(body.to, [{ email: 'shahid.shaikh@example.com', name: 'Shahid Shaikh' }]);
+  assert.deepEqual(body.replyTo, { email: 'reply@example.com', name: 'Reply User' });
   assert.equal(result.sent, true);
   assert.equal(result.messageId, '<msg-123@brevo>');
 });

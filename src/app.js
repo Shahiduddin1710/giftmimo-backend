@@ -14,6 +14,8 @@ import sendersRoutes from './modules/senders/senders.routes.js';
 import giftsRoutes from './modules/gifts/gifts.routes.js';
 import moneyRoutes from './modules/money/money.routes.js';
 
+import contactRoutes from './modules/contact/contact.routes.js';
+
 const app = express();
 
 app.set('trust proxy', 1);
@@ -29,7 +31,10 @@ app.use(
       }
       callback(null, false);
     },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
+    optionsSuccessStatus: 204,
   })
 );
 app.use(compression());
@@ -102,6 +107,8 @@ app.use('/api/v1/occasions', occasionsRoutes);
 app.use('/api/v1/senders', sendersRoutes);
 app.use('/api/v1/gifts', giftsRoutes);
 app.use('/api/v1/money', moneyRoutes);
+
+app.use('/api/contact', contactRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

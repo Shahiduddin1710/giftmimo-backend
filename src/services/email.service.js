@@ -11,7 +11,7 @@ const BREVO_API_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export async function sendBrevoTransactionalEmail(
-  { to, toName, subject, html, text },
+  { to, toName, subject, html, text, replyTo },
   { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, config = env } = {}
 ) {
   if (!config.isEmailConfigured) {
@@ -41,6 +41,7 @@ export async function sendBrevoTransactionalEmail(
             ...(toName ? { name: toName } : {}),
           },
         ],
+        ...(replyTo ? { replyTo } : {}),
         subject,
         htmlContent: html,
         textContent: text,
