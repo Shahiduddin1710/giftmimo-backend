@@ -13,6 +13,7 @@ import {
   resendVerificationSchema,
   resetPasswordSchema,
   verifyEmailSchema,
+  verifyResetOtpSchema,
 } from './auth.schema.js';
 
 const authRateLimiter = rateLimit({
@@ -29,19 +30,24 @@ const authRateLimiter = rateLimit({
   },
 });
 
-const otpRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 15,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    error: {
-      code: 'RATE_LIMITED',
-      message: 'Too many verification code requests. Please try again later.',
+function createOtpRateLimiter() {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many verification code requests. Please try again later.',
+      },
     },
-  },
-});
+  });
+}
+
+const emailOtpRateLimiter = createOtpRateLimiter();
+const passwordResetOtpRateLimiter = createOtpRateLimiter();
 
 const router = Router();
 
@@ -52,18 +58,19 @@ router.post('/refresh', authRateLimiter, validate(refreshSchema), authController
 router.post('/logout', validate(logoutSchema), authController.logout);
 router.post(
   '/resend-verification',
-  otpRateLimiter,
+  emailOtpRateLimiter,
   validate(resendVerificationSchema),
   authController.resendVerification
 );
 router.post(
   '/change-verification-email',
-  otpRateLimiter,
+  emailOtpRateLimiter,
   validate(changeVerificationEmailSchema),
   authController.changeVerificationEmail
 );
-router.post('/verify-email', otpRateLimiter, validate(verifyEmailSchema), authController.verifyEmail);
-router.post('/forgot-password', authRateLimiter, validate(forgotPasswordSchema), authController.forgotPassword);
+router.post('/verify-email', emailOtpRateLimiter, validate(verifyEmailSchema), authController.verifyEmail);
+router.post('/forgot-password', passwordResetOtpRateLimiter, validate(forgotPasswordSchema), authController.forgotPassword);
+router.post('/verify-reset-otp', passwordResetOtpRateLimiter, validate(verifyResetOtpSchema), authController.verifyResetOtp);
 router.post('/reset-password', authRateLimiter, validate(resetPasswordSchema), authController.resetPassword);
 
 export default router;

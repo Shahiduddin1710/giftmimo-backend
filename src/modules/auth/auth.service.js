@@ -7,8 +7,9 @@ import { AppError } from '../../utils/errors.js';
 import {
   generateRandomToken,
   generateSixDigitOtp,
+  hashOtp,
+  hashResetAuthorizationToken,
   hashToken,
-  hashVerificationOtp,
   parseDurationMs,
   signAccessToken,
   signRefreshJwt,
@@ -28,8 +29,118 @@ import { getSignedAvatarUrl } from '../../services/image.service.js';
 
 const BCRYPT_ROUNDS = 12;
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const RESET_AUTH_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
 const OTP_MAX_ATTEMPTS = 5;
+
+const nonPasswordResetCooldowns = new Map();
+
+function enforceNonEnumeratingResetCooldown(email, nowMs) {
+  if (nonPasswordResetCooldowns.size > 1000) {
+    for (const [key, ts] of nonPasswordResetCooldowns.entries()) {
+      if (nowMs - ts >= OTP_RESEND_COOLDOWN_MS) {
+        nonPasswordResetCooldowns.delete(key);
+      }
+    }
+  }
+
+  const key = hashToken(email);
+  const lastMs = nonPasswordResetCooldowns.get(key);
+  if (lastMs !== undefined) {
+    const elapsedMs = nowMs - lastMs;
+    if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000);
+      throw new AppError(
+        `Please wait ${retryAfterSeconds}s before requesting a new code.`,
+        429,
+        'OTP_COOLDOWN',
+        { retryAfterSeconds }
+      );
+    }
+  }
+  nonPasswordResetCooldowns.set(key, nowMs);
+}
+
+async function verifyActiveOtpRecord({ delegate, userId, purpose, otp }) {
+  const record = await delegate.findFirst({
+    where: {
+      userId,
+      usedAt: null,
+      invalidatedAt: null,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (!record) {
+    throw new AppError(
+      'Invalid or expired verification code. Please request a new code.',
+      400,
+      'OTP_INVALID_OR_EXPIRED'
+    );
+  }
+
+  const now = new Date();
+  if (record.expiresAt <= now) {
+    await delegate.update({
+      where: { id: record.id },
+      data: { invalidatedAt: now },
+    });
+    throw new AppError(
+      'This verification code has expired. Please request a new code.',
+      400,
+      'OTP_EXPIRED'
+    );
+  }
+
+  if (record.attempts >= OTP_MAX_ATTEMPTS) {
+    await delegate.update({
+      where: { id: record.id },
+      data: { invalidatedAt: now },
+    });
+    throw new AppError(
+      'Too many incorrect attempts. Please request a new verification code.',
+      429,
+      'OTP_MAX_ATTEMPTS'
+    );
+  }
+
+  const expectedHash = hashOtp(userId, purpose, otp);
+  const matches = verifyTimingSafeHash(record.tokenHash, expectedHash);
+
+  if (!matches) {
+    const nextAttempts = record.attempts + 1;
+    const locked = nextAttempts >= OTP_MAX_ATTEMPTS;
+
+    await delegate.update({
+      where: { id: record.id },
+      data: {
+        attempts: nextAttempts,
+        ...(locked ? { invalidatedAt: new Date() } : {}),
+      },
+    });
+
+    if (locked) {
+      throw new AppError(
+        'Too many incorrect attempts. Please request a new verification code.',
+        429,
+        'OTP_MAX_ATTEMPTS',
+        { attemptsRemaining: 0 }
+      );
+    }
+
+    const attemptsRemaining = OTP_MAX_ATTEMPTS - nextAttempts;
+    throw new AppError(
+      `Incorrect verification code. ${attemptsRemaining} ${
+        attemptsRemaining === 1 ? 'attempt' : 'attempts'
+      } remaining.`,
+      400,
+      'INVALID_OTP',
+      { attemptsRemaining }
+    );
+  }
+
+  return record;
+}
 
 const googleClient = new OAuth2Client();
 
@@ -108,7 +219,7 @@ async function issueAndSendVerificationOtp(user, { bypassCooldown = false } = {}
     return tx.emailVerificationToken.create({
       data: {
         userId: user.id,
-        tokenHash: hashVerificationOtp(user.id, otp),
+        tokenHash: hashOtp(user.id, 'email_verification', otp),
         expiresAt,
       },
     });
@@ -548,84 +659,31 @@ export async function verifyEmailOtp({ email, otp }, meta) {
     );
   }
 
-  const record = await prisma.emailVerificationToken.findFirst({
-    where: {
-      userId: user.id,
-      usedAt: null,
-      invalidatedAt: null,
-    },
-    orderBy: { createdAt: 'desc' },
+  const record = await verifyActiveOtpRecord({
+    delegate: prisma.emailVerificationToken,
+    userId: user.id,
+    purpose: 'email_verification',
+    otp,
   });
-
-  if (!record) {
-    throw new AppError(
-      'No active verification code found. Please request a new code.',
-      400,
-      'OTP_INVALID_OR_EXPIRED'
-    );
-  }
-
-  if (record.expiresAt <= new Date()) {
-    await prisma.emailVerificationToken.update({
-      where: { id: record.id },
-      data: { invalidatedAt: new Date() },
-    });
-    throw new AppError(
-      'This verification code has expired. Please request a new code.',
-      400,
-      'OTP_EXPIRED'
-    );
-  }
-
-  if (record.attempts >= OTP_MAX_ATTEMPTS) {
-    await prisma.emailVerificationToken.update({
-      where: { id: record.id },
-      data: { invalidatedAt: new Date() },
-    });
-    throw new AppError(
-      'Too many incorrect attempts. Please request a new verification code.',
-      429,
-      'OTP_MAX_ATTEMPTS'
-    );
-  }
-
-  const expectedHash = hashVerificationOtp(user.id, otp);
-  const matches = verifyTimingSafeHash(record.tokenHash, expectedHash);
-
-  if (!matches) {
-    const nextAttempts = record.attempts + 1;
-    const locked = nextAttempts >= OTP_MAX_ATTEMPTS;
-
-    await prisma.emailVerificationToken.update({
-      where: { id: record.id },
-      data: {
-        attempts: nextAttempts,
-        ...(locked ? { invalidatedAt: new Date() } : {}),
-      },
-    });
-
-    if (locked) {
-      throw new AppError(
-        'Too many incorrect attempts. Please request a new verification code.',
-        429,
-        'OTP_MAX_ATTEMPTS',
-        { attemptsRemaining: 0 }
-      );
-    }
-
-    const attemptsRemaining = OTP_MAX_ATTEMPTS - nextAttempts;
-    throw new AppError(
-      `Incorrect verification code. ${attemptsRemaining} ${
-        attemptsRemaining === 1 ? 'attempt' : 'attempts'
-      } remaining.`,
-      400,
-      'INVALID_OTP',
-      { attemptsRemaining }
-    );
-  }
 
   const now = new Date();
   const verifiedUser = await prisma.$transaction(async (tx) => {
+    const consumed = await tx.emailVerificationToken.updateMany({
+      where: {
+        id: record.id,
+        usedAt: null,
+        invalidatedAt: null,
+      },
+      data: { usedAt: now },
+    });
+    if (consumed.count === 0) {
+      throw new AppError(
+        'This verification code has already been used. Please request a new code.',
+        400,
+        'OTP_INVALID_OR_EXPIRED'
+      );
+    }
+
     const updatedUser = await tx.user.updateMany({
       where: { id: user.id, emailVerified: false },
       data: { emailVerified: true },
@@ -637,11 +695,6 @@ export async function verifyEmailOtp({ email, otp }, meta) {
         'ALREADY_VERIFIED'
       );
     }
-
-    await tx.emailVerificationToken.update({
-      where: { id: record.id },
-      data: { usedAt: now },
-    });
 
     await tx.emailVerificationToken.updateMany({
       where: {
@@ -670,75 +723,205 @@ export async function verifyEmailOtp({ email, otp }, meta) {
 }
 
 export async function requestPasswordReset({ email }) {
+  const now = new Date();
   const user = await prisma.user.findUnique({ where: { email } });
 
-  if (!user) {
+  if (!user || !user.passwordHash) {
+    enforceNonEnumeratingResetCooldown(email, now.getTime());
     return {
-      emailSent: false,
+      retryAfterSeconds: env.isEmailConfigured ? 60 : 0,
       emailConfigured: env.isEmailConfigured,
     };
   }
 
-  if (user.googleId && !user.passwordHash) {
-    throw new AppError(
-      'Your email is verified with Google. Please continue with Google.',
-      400,
-      'GOOGLE_ACCOUNT'
-    );
+  const latest = await prisma.passwordResetToken.findFirst({
+    where: { userId: user.id },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+
+  if (latest) {
+    const elapsedMs = now.getTime() - latest.createdAt.getTime();
+    if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000);
+      throw new AppError(
+        `Please wait ${retryAfterSeconds}s before requesting a new code.`,
+        429,
+        'OTP_COOLDOWN',
+        { retryAfterSeconds }
+      );
+    }
   }
 
-  const rawToken = generateRandomToken(24);
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+  const otp = generateSixDigitOtp();
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
 
-  await prisma.passwordResetToken.create({
-    data: {
-      userId: user.id,
-      tokenHash: hashToken(rawToken),
-      expiresAt,
-    },
+  const createdRecord = await prisma.$transaction(async (tx) => {
+    await tx.passwordResetToken.updateMany({
+      where: {
+        userId: user.id,
+        invalidatedAt: null,
+        OR: [
+          { usedAt: null },
+          { resetAuthHash: { not: null }, resetAuthUsedAt: null },
+        ],
+      },
+      data: { invalidatedAt: now },
+    });
+
+    return tx.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashOtp(user.id, 'password_reset', otp),
+        expiresAt,
+      },
+    });
   });
 
   const emailResult = await sendPasswordResetEmail({
     to: user.email,
     fullName: user.fullName,
-    token: rawToken,
+    otp,
   }).catch(() => ({ sent: false, reason: 'EMAIL_SEND_FAILED' }));
 
+  if (!emailResult.sent) {
+    await prisma.passwordResetToken.update({
+      where: { id: createdRecord.id },
+      data: { invalidatedAt: new Date() },
+    });
+  }
+
   return {
-    emailSent: emailResult.sent,
+    retryAfterSeconds: env.isEmailConfigured ? 60 : 0,
     emailConfigured: env.isEmailConfigured,
   };
 }
 
-export async function resetPassword({ token, newPassword }) {
-  const tokenHash = hashToken(token);
+export async function verifyPasswordResetOtp({ email, otp }) {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || !user.passwordHash) {
+    throw new AppError(
+      'Invalid or expired verification code. Please request a new code.',
+      400,
+      'OTP_INVALID_OR_EXPIRED'
+    );
+  }
+
+  const record = await verifyActiveOtpRecord({
+    delegate: prisma.passwordResetToken,
+    userId: user.id,
+    purpose: 'password_reset',
+    otp,
+  });
+
+  const now = new Date();
+  const rawResetToken = generateRandomToken(32);
+  const resetAuthHash = hashResetAuthorizationToken(rawResetToken);
+  const resetAuthExpiresAt = new Date(now.getTime() + RESET_AUTH_TTL_MS);
+
+  await prisma.$transaction(async (tx) => {
+    const consumed = await tx.passwordResetToken.updateMany({
+      where: {
+        id: record.id,
+        usedAt: null,
+        invalidatedAt: null,
+      },
+      data: {
+        usedAt: now,
+        resetAuthHash,
+        resetAuthExpiresAt,
+      },
+    });
+
+    if (consumed.count === 0) {
+      throw new AppError(
+        'Invalid or expired verification code. Please request a new code.',
+        400,
+        'OTP_INVALID_OR_EXPIRED'
+      );
+    }
+
+    await tx.passwordResetToken.updateMany({
+      where: {
+        userId: user.id,
+        id: { not: record.id },
+        invalidatedAt: null,
+      },
+      data: { invalidatedAt: now },
+    });
+  });
+
+  return {
+    resetToken: rawResetToken,
+    expiresInSeconds: Math.floor(RESET_AUTH_TTL_MS / 1000),
+  };
+}
+
+export async function resetPassword({ resetToken, newPassword }) {
+  const resetAuthHash = hashResetAuthorizationToken(resetToken);
   const record = await prisma.passwordResetToken.findUnique({
-    where: { tokenHash },
+    where: { resetAuthHash },
     include: {
       user: {
-        select: { email: true, fullName: true },
+        select: { id: true, email: true, fullName: true, passwordHash: true },
       },
     },
   });
 
-  if (!record || record.usedAt || record.expiresAt <= new Date()) {
-    throw new AppError('Reset link or code is invalid or has expired', 400, 'INVALID_RESET_TOKEN');
+  const now = new Date();
+  if (
+    !record ||
+    !record.usedAt ||
+    record.invalidatedAt ||
+    record.resetAuthUsedAt ||
+    !record.resetAuthExpiresAt ||
+    record.resetAuthExpiresAt <= now ||
+    !record.user?.passwordHash
+  ) {
+    throw new AppError(
+      'Password reset authorization is invalid or has expired. Please request a new code.',
+      400,
+      'INVALID_RESET_TOKEN'
+    );
   }
 
   const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
 
   await prisma.$transaction(async (tx) => {
+    const consumed = await tx.passwordResetToken.updateMany({
+      where: {
+        id: record.id,
+        resetAuthUsedAt: null,
+        invalidatedAt: null,
+      },
+      data: { resetAuthUsedAt: now },
+    });
+
+    if (consumed.count === 0) {
+      throw new AppError(
+        'Password reset authorization is invalid or has expired. Please request a new code.',
+        400,
+        'INVALID_RESET_TOKEN'
+      );
+    }
+
     await tx.user.update({
       where: { id: record.userId },
       data: { passwordHash },
     });
-    await tx.passwordResetToken.update({
-      where: { id: record.id },
-      data: { usedAt: new Date() },
+
+    await tx.passwordResetToken.updateMany({
+      where: {
+        userId: record.userId,
+        id: { not: record.id },
+        invalidatedAt: null,
+      },
+      data: { invalidatedAt: now },
     });
+
     await tx.authSession.updateMany({
       where: { userId: record.userId, revokedAt: null },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: now },
     });
   });
 

@@ -14,10 +14,25 @@ export function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export function hashVerificationOtp(userId, otp) {
+export function hashOtp(userId, purpose, otp) {
   return crypto
     .createHmac('sha256', env.JWT_SECRET)
-    .update(`${userId}:${String(otp).trim()}`)
+    .update(`${userId}:${purpose}:${String(otp).trim()}`)
+    .digest('hex');
+}
+
+export function hashVerificationOtp(userId, otp) {
+  return hashOtp(userId, 'email_verification', otp);
+}
+
+export function hashPasswordResetOtp(userId, otp) {
+  return hashOtp(userId, 'password_reset', otp);
+}
+
+export function hashResetAuthorizationToken(token) {
+  return crypto
+    .createHmac('sha256', env.JWT_SECRET)
+    .update(`password_reset_auth:${String(token).trim()}`)
     .digest('hex');
 }
 

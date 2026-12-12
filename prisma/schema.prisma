@@ -72,16 +72,21 @@ model EmailVerificationToken {
 }
 
 model PasswordResetToken {
-  id        String    @id @default(uuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
+  id                 String    @id @default(uuid())
+  userId             String
+  tokenHash          String
+  attempts           Int       @default(0)
+  expiresAt          DateTime
+  usedAt             DateTime?
+  invalidatedAt      DateTime?
+  resetAuthHash      String?   @unique
+  resetAuthExpiresAt DateTime?
+  resetAuthUsedAt    DateTime?
+  createdAt          DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, createdAt(sort: Desc)])
   @@index([expiresAt])
 }
 

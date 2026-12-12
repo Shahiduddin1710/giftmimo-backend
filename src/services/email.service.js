@@ -118,9 +118,8 @@ export async function sendWelcomeEmail({ to, fullName }, opts) {
   );
 }
 
-export async function sendPasswordResetEmail({ to, fullName, token }, opts) {
-  const resetUrl = `giftmimo://reset-password?token=${encodeURIComponent(token)}`;
-  const template = buildPasswordResetEmail({ fullName, resetUrl, token });
+export async function sendPasswordResetEmail({ to, fullName, otp }, opts) {
+  const template = buildPasswordResetEmail({ fullName, otp });
   return sendBrevoTransactionalEmail(
     { to, toName: fullName, ...template },
     opts

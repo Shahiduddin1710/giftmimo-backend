@@ -37,11 +37,19 @@ test('Email templates include GiftMimo logo, 6-digit OTP, text alternatives, and
 
   const reset = buildPasswordResetEmail({
     fullName: 'Priya',
-    resetUrl: 'giftmimo://reset-password?token=rst_123',
-    token: 'rst_123',
+    otp: '749205',
   });
-  assert.ok(reset.html.includes('giftmimo://reset-password?token=rst_123'));
-  assert.ok(reset.text.includes('rst_123'));
+  assert.equal(reset.subject, 'Your GiftMimo password reset code');
+  assert.ok(reset.html.includes('749205'));
+  assert.ok(reset.html.includes('10 minutes'));
+  assert.ok(reset.html.toLowerCase().includes('do not share'));
+  assert.ok(!reset.html.includes('giftmimo://'));
+  assert.ok(!reset.html.includes('Open password reset'));
+  assert.ok(!reset.html.includes('<a '));
+  assert.ok(reset.text.includes('749205'));
+  assert.ok(reset.text.includes('10 minutes'));
+  assert.ok(reset.text.toLowerCase().includes('do not share'));
+  assert.ok(!reset.text.includes('giftmimo://'));
 
   const pwChanged = buildPasswordChangedEmail({
     fullName: 'Priya',

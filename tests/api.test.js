@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import app from '../src/app.js';
 import { disconnectPrisma, prisma } from '../src/config/prisma.js';
-import { hashVerificationOtp } from '../src/utils/crypto.js';
+import { hashOtp, hashVerificationOtp } from '../src/utils/crypto.js';
 
 let server;
 let rootUrl;
@@ -49,6 +49,25 @@ async function issueDeterministicTestOtp(email, otp) {
     data: {
       userId: user.id,
       tokenHash: hashVerificationOtp(user.id, otp),
+      expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
+    },
+  });
+}
+
+async function issueDeterministicResetOtp(email, otp) {
+  const user = await prisma.user.findUnique({ where: { email } });
+  assert.ok(user, 'Expected user to exist');
+
+  const now = new Date();
+  await prisma.passwordResetToken.updateMany({
+    where: { userId: user.id, invalidatedAt: null },
+    data: { invalidatedAt: now },
+  });
+
+  return prisma.passwordResetToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashOtp(user.id, 'password_reset', otp),
       expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
     },
   });
@@ -279,6 +298,153 @@ test('GiftMimo Backend End-to-End Integration Suite', async (t) => {
     });
     assert.equal(relogin.status, 200);
     userATokens = relogin.data.data.tokens;
+  });
+
+  await t.test('Forgot password 6-digit OTP flow: anti-enumeration, cooldown, expired/wrong/max attempts, purpose isolation, single-use resetToken, and session revocation', async () => {
+    const unknownEmail = `unknown.${suffix}@example.com`;
+    const newPassword = 'NewPassword456!';
+
+    // 1. Unknown email returns uniform 200 without leaking existence, and enforces 60s cooldown
+    const unknownFirst = await apiJson('/auth/forgot-password', {
+      method: 'POST',
+      body: { email: unknownEmail },
+    });
+    assert.equal(unknownFirst.status, 200);
+    assert.equal(unknownFirst.data.data.resetToken, undefined);
+
+    const unknownCooldown = await apiJson('/auth/forgot-password', {
+      method: 'POST',
+      body: { email: unknownEmail },
+    });
+    assert.equal(unknownCooldown.status, 429);
+    assert.equal(unknownCooldown.data.error.code, 'OTP_COOLDOWN');
+
+    // 2. Real user forgot-password issues OTP (and enforces 60s cooldown)
+    const forgotRes = await apiJson('/auth/forgot-password', {
+      method: 'POST',
+      body: { email: userAEmail },
+    });
+    assert.equal(forgotRes.status, 200);
+    assert.equal(forgotRes.data.data.resetToken, undefined);
+
+    const cooldownRes = await apiJson('/auth/forgot-password', {
+      method: 'POST',
+      body: { email: userAEmail },
+    });
+    assert.equal(cooldownRes.status, 429);
+    assert.equal(cooldownRes.data.error.code, 'OTP_COOLDOWN');
+
+    // 3. Cannot reset password directly without verified resetToken
+    const bypassAttempt = await apiJson('/auth/reset-password', {
+      method: 'POST',
+      body: { resetToken: 'a'.repeat(64), newPassword },
+    });
+    assert.equal(bypassAttempt.status, 400);
+    assert.equal(bypassAttempt.data.error.code, 'INVALID_RESET_TOKEN');
+
+    // 4. Expired OTP fails
+    const expiredReset = await issueDeterministicResetOtp(userAEmail, '135790');
+    await prisma.passwordResetToken.update({
+      where: { id: expiredReset.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const expiredVerify = await apiJson('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: { email: userAEmail, otp: '135790' },
+    });
+    assert.equal(expiredVerify.status, 400);
+    assert.equal(expiredVerify.data.error.code, 'OTP_EXPIRED');
+
+    // 5. Wrong OTP attempts up to max 5 -> locks OTP
+    await issueDeterministicResetOtp(userAEmail, '246810');
+    for (let i = 1; i <= 4; i++) {
+      const wrong = await apiJson('/auth/verify-reset-otp', {
+        method: 'POST',
+        body: { email: userAEmail, otp: '999999' },
+      });
+      assert.equal(wrong.status, 400);
+      assert.equal(wrong.data.error.code, 'INVALID_OTP');
+      assert.equal(wrong.data.error.details.attemptsRemaining, 5 - i);
+    }
+    const fifthWrong = await apiJson('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: { email: userAEmail, otp: '999999' },
+    });
+    assert.equal(fifthWrong.status, 429);
+    assert.equal(fifthWrong.data.error.code, 'OTP_MAX_ATTEMPTS');
+
+    // Real OTP is unusable after max attempts lock
+    const afterLock = await apiJson('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: { email: userAEmail, otp: '246810' },
+    });
+    assert.equal(afterLock.status, 400);
+
+    // 6. Issuing a fresh OTP invalidates prior OTP; email_verification OTP cannot satisfy password_reset
+    const staleOtp = await issueDeterministicResetOtp(userAEmail, '333444');
+    await issueDeterministicTestOtp(userAEmail, '777888');
+    const crossPurposeVerify = await apiJson('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: { email: userAEmail, otp: '777888' },
+    });
+    assert.equal(crossPurposeVerify.status, 400);
+
+    await issueDeterministicResetOtp(userAEmail, '852963');
+    const reloadedStale = await prisma.passwordResetToken.findUnique({
+      where: { id: staleOtp.id },
+    });
+    assert.ok(reloadedStale.invalidatedAt);
+
+    // 7. Verify 6-digit OTP returns single-use resetToken and OTP cannot be reused
+    const verifiedReset = await apiJson('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: { email: userAEmail, otp: '852963' },
+    });
+    assert.equal(verifiedReset.status, 200);
+    assert.ok(verifiedReset.data.data.resetToken);
+    const resetToken = verifiedReset.data.data.resetToken;
+
+    const reuseOtp = await apiJson('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: { email: userAEmail, otp: '852963' },
+    });
+    assert.equal(reuseOtp.status, 400);
+
+    // 8. Reset password succeeds, revokes prior refresh tokens, prevents resetToken reuse
+    const oldRefreshToken = userATokens.refreshToken;
+    const resetRes = await apiJson('/auth/reset-password', {
+      method: 'POST',
+      body: { resetToken, newPassword },
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.data.data.reset, true);
+
+    const reuseResetToken = await apiJson('/auth/reset-password', {
+      method: 'POST',
+      body: { resetToken, newPassword: 'AnotherPassword789!' },
+    });
+    assert.equal(reuseResetToken.status, 400);
+    assert.equal(reuseResetToken.data.error.code, 'INVALID_RESET_TOKEN');
+
+    const revokedRefresh = await apiJson('/auth/refresh', {
+      method: 'POST',
+      body: { refreshToken: oldRefreshToken },
+    });
+    assert.equal(revokedRefresh.status, 401);
+
+    // 9. Old password fails, new password succeeds
+    const oldLogin = await apiJson('/auth/login', {
+      method: 'POST',
+      body: { email: userAEmail, password },
+    });
+    assert.equal(oldLogin.status, 401);
+
+    const newLogin = await apiJson('/auth/login', {
+      method: 'POST',
+      body: { email: userAEmail, password: newPassword },
+    });
+    assert.equal(newLogin.status, 200);
+    userATokens = newLogin.data.data.tokens;
   });
 
   await t.test('POST /auth/google rejects invalid token (or returns 503 if unconfigured)', async () => {

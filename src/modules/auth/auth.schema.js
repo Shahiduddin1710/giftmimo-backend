@@ -65,9 +65,19 @@ export const forgotPasswordSchema = {
   }),
 };
 
+export const verifyResetOtpSchema = {
+  body: z.object({
+    email: z.string().trim().email('Valid email address is required').max(255).toLowerCase(),
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'Please enter the 6-digit verification code'),
+  }),
+};
+
 export const resetPasswordSchema = {
   body: z.object({
-    token: z.string().trim().min(10, 'Reset token is required'),
+    resetToken: z.string().trim().min(32, 'Reset authorization is required').max(256),
     newPassword: z
       .string()
       .min(8, 'Password must be at least 8 characters')

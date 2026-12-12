@@ -54,8 +54,13 @@ export async function forgotPassword(req, res) {
     res,
     result,
     200,
-    'If an account exists for that email, reset instructions have been sent.'
+    'If an account exists for that email, a 6-digit verification code has been sent.'
   );
+}
+
+export async function verifyResetOtp(req, res) {
+  const result = await authService.verifyPasswordResetOtp(req.body);
+  return sendSuccess(res, result, 200, 'Verification code confirmed');
 }
 
 export async function resetPassword(req, res) {

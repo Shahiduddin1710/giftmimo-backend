@@ -16,10 +16,6 @@ function renderEmailLayout({
   greeting,
   bodyParagraphs,
   otpCode,
-  ctaLabel,
-  ctaUrl,
-  codeBlockLabel,
-  codeValue,
   metadataRows,
   messagePanel,
   calloutText,
@@ -48,34 +44,6 @@ function renderEmailLayout({
           </td>
         </tr>
       </table>`
-    : '';
-
-  const ctaHtml =
-    ctaLabel && ctaUrl
-      ? `
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0;">
-          <tr>
-            <td align="center" bgcolor="#7955D9" style="border-radius: 12px;">
-              <a href="${escapeHtml(ctaUrl)}" target="_blank" style="display: inline-block; padding: 14px 26px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 15px; font-weight: 600; color: #FFFFFF; text-decoration: none; border-radius: 12px;">
-                ${escapeHtml(ctaLabel)}
-              </a>
-            </td>
-          </tr>
-        </table>`
-      : '';
-
-  const codeHtml = codeValue
-    ? `
-      <div style="margin: 18px 0; padding: 14px 16px; background-color: #F5EEFA; border: 1px solid #E8E5ED; border-radius: 12px;">
-        ${
-          codeBlockLabel
-            ? `<p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 600; color: #6F6C7A; text-transform: uppercase; letter-spacing: 0.4px;">${escapeHtml(codeBlockLabel)}</p>`
-            : ''
-        }
-        <p style="margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 14px; line-height: 20px; color: #242038; word-break: break-all;">
-          ${escapeHtml(codeValue)}
-        </p>
-      </div>`
     : '';
 
   const metadataHtml =
@@ -158,8 +126,6 @@ function renderEmailLayout({
               ${metadataHtml}
               ${messagePanelHtml}
               ${otpHtml}
-              ${ctaHtml}
-              ${codeHtml}
               ${calloutHtml}
             </td>
           </tr>
@@ -248,34 +214,36 @@ export function buildWelcomeEmail({ fullName }) {
   };
 }
 
-export function buildPasswordResetEmail({ fullName, resetUrl, token }) {
+export function buildPasswordResetEmail({ fullName, otp }) {
   const name = fullName?.trim() || 'there';
   return {
-    subject: 'Reset your GiftMimo password',
+    subject: 'Your GiftMimo password reset code',
     html: renderEmailLayout({
-      preheader: 'Use this link or reset code to set a new GiftMimo password.',
+      preheader: `Your GiftMimo password reset code is ${otp}. Valid for 10 minutes.`,
       heading: 'Reset your password',
       greeting: `Hi ${name},`,
       bodyParagraphs: [
-        'We received a request to reset the password for your GiftMimo account.',
-        'Open the GiftMimo app using the button below, or enter the reset code on the Reset Password screen.',
+        'Use the 6-digit verification code below to reset your GiftMimo account password.',
+        'This code is valid for 10 minutes.',
       ],
-      ctaLabel: 'Open password reset',
-      ctaUrl: resetUrl,
-      codeBlockLabel: 'Password reset code',
-      codeValue: token,
+      otpCode: otp,
       calloutText:
-        'This reset code expires in 1 hour. If you did not ask to reset your password, no action is needed and your account remains safe.',
+        'For your security, do not share this code with anyone. If you did not request a password reset, you can safely ignore this email and your account remains safe.',
     }),
     text: [
+      'Reset your password',
+      '',
       `Hi ${name},`,
       '',
-      'We received a request to reset the password for your GiftMimo account.',
+      'Use the 6-digit verification code below to reset your GiftMimo account password.',
       '',
-      `Reset link: ${resetUrl}`,
-      `Or enter this reset code in the GiftMimo app: ${token}`,
+      otp,
       '',
-      'This code expires in 1 hour. If you did not request a password reset, you can safely ignore this email.',
+      'This code is valid for 10 minutes.',
+      '',
+      'For your security, do not share this code with anyone.',
+      '',
+      'If you did not request a password reset, you can safely ignore this email and your account remains safe.',
       '',
       'Team GiftMimo',
       'Every gift, a memory.',
