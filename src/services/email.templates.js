@@ -18,6 +18,7 @@ function renderEmailLayout({
   otpCode,
   metadataRows,
   messagePanel,
+  messagePanelLabel = 'Message',
   calloutText,
   footerNote,
   logoUrl = DEFAULT_LOGO_URL,
@@ -69,7 +70,7 @@ function renderEmailLayout({
   const messagePanelHtml = messagePanel
     ? `
       <div style="margin: 18px 0; padding: 16px; background-color: #FAF9FC; border: 1px solid #E8E5ED; border-radius: 12px;">
-        <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6F6C7A; text-transform: uppercase; letter-spacing: 0.4px;">Message</p>
+        <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6F6C7A; text-transform: uppercase; letter-spacing: 0.4px;">${escapeHtml(messagePanelLabel)}</p>
         <p style="margin: 0; font-size: 15px; line-height: 23px; color: #242038; word-break: break-word;">
           ${escapeHtml(messagePanel).replace(/\n/g, '<br />')}
         </p>
@@ -346,6 +347,54 @@ export function buildContactEmail({ name, email, subject, message }) {
       message,
       '',
       `Reply to this email to respond directly to ${name} (${email}).`,
+    ].join('\n'),
+  };
+}
+
+export function buildAccountDeletionRequestEmail({
+  name,
+  email,
+  reason = '',
+  requestedAt = new Date(),
+}) {
+  const trimmedReason = String(reason ?? '').trim();
+  const submittedAt = requestedAt.toUTCString();
+
+  return {
+    subject: 'GiftMimo website | Account and data deletion request',
+    html: renderEmailLayout({
+      preheader: `Account deletion request from ${name} (${email})`,
+      heading: 'Account and data deletion request',
+      greeting: 'Hello GiftMimo Support,',
+      bodyParagraphs: [
+        'A user submitted an account and data deletion request through the official GiftMimo website (/delete).',
+        'Verify account ownership with the registered email address below before permanently deleting any account records.',
+      ],
+      metadataRows: [
+        ['Full name', name],
+        ['Registered email', email],
+        ['Confirmation', 'Confirmed permanent deletion request'],
+        ['Submitted at', submittedAt],
+      ],
+      ...(trimmedReason
+        ? {
+            messagePanel: trimmedReason,
+            messagePanelLabel: 'Reason for deletion (optional)',
+          }
+        : {}),
+      calloutText: `Reply directly to ${name} (${email}) to verify account ownership before permanently deleting any account.`,
+      footerNote: 'Sent via the GiftMimo website Account and Data Deletion page (/delete).',
+    }),
+    text: [
+      'GiftMimo Account and Data Deletion Request',
+      '',
+      `Full name: ${name}`,
+      `Registered email: ${email}`,
+      'Confirmation: Confirmed permanent deletion request',
+      `Submitted at: ${submittedAt}`,
+      ...(trimmedReason ? ['', 'Reason for deletion (optional):', trimmedReason] : []),
+      '',
+      `Reply to ${name} (${email}) to verify account ownership before permanently deleting any account.`,
     ].join('\n'),
   };
 }

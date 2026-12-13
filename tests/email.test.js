@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sendBrevoTransactionalEmail } from '../src/services/email.service.js';
 import {
+  buildAccountDeletionRequestEmail,
   buildPasswordChangedEmail,
   buildPasswordResetEmail,
   buildSecurityNotificationEmail,
@@ -66,6 +67,18 @@ test('Email templates include GiftMimo logo, 6-digit OTP, text alternatives, and
   });
   assert.match(sec.subject, /security notice/i);
   assert.ok(sec.html.includes('Suspicious session activity detected'));
+
+  const delReq = buildAccountDeletionRequestEmail({
+    name: 'Asha <Nair>',
+    email: 'asha@example.com',
+    reason: 'Switching devices & <notes>',
+    requestedAt: new Date('2026-12-13T12:00:00Z'),
+  });
+  assert.equal(delReq.subject, 'GiftMimo website | Account and data deletion request');
+  assert.ok(delReq.html.includes('Asha &lt;Nair&gt;'));
+  assert.ok(delReq.html.includes('Switching devices &amp; &lt;notes&gt;'));
+  assert.ok(delReq.html.includes('asha@example.com'));
+  assert.ok(delReq.text.includes('verify account ownership'));
 });
 
 test('sendBrevoTransactionalEmail reports unconfigured without making network call', async () => {

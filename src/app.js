@@ -15,6 +15,7 @@ import giftsRoutes from './modules/gifts/gifts.routes.js';
 import moneyRoutes from './modules/money/money.routes.js';
 
 import contactRoutes from './modules/contact/contact.routes.js';
+import deletionRequestRoutes from './modules/contact/deletionRequest.routes.js';
 
 const app = express();
 
@@ -109,6 +110,7 @@ app.use('/api/v1/gifts', giftsRoutes);
 app.use('/api/v1/money', moneyRoutes);
 
 app.use('/api/contact', contactRoutes);
+app.use('/api/account-deletion-request', deletionRequestRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

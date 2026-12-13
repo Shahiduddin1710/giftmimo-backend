@@ -23,6 +23,7 @@ const envSchema = z.object({
   GOOGLE_ANDROID_CLIENT_ID: z.string().optional().default(''),
 
   CONTACT_SUPPORT_EMAIL: z.string().trim().pipe(z.union([z.literal(''), z.string().email()])).default(''),
+  ACCOUNT_DELETION_EMAIL: z.string().trim().pipe(z.union([z.literal(''), z.string().email()])).default(''),
   BREVO_API_KEY: z.string().optional().default(''),
   BREVO_SENDER_EMAIL: z.string().optional().default(''),
   BREVO_SENDER_NAME: z.string().trim().min(1).max(80).optional().default('GiftMimo'),
@@ -69,6 +70,7 @@ const brevoConfigured =
 
 export const env = {
   ...raw,
+  ACCOUNT_DELETION_EMAIL: raw.ACCOUNT_DELETION_EMAIL.trim() || 'techshaho786@gmail.com',
   BREVO_API_KEY: raw.BREVO_API_KEY.trim(),
   BREVO_SENDER_EMAIL: raw.BREVO_SENDER_EMAIL.trim(),
   BREVO_SENDER_NAME: raw.BREVO_SENDER_NAME.trim() || 'GiftMimo',
